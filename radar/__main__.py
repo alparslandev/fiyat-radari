@@ -9,7 +9,6 @@ from pathlib import Path
 from .browser import chrome, scan
 from .model import STATUS_OK
 from .report import IngestError, build_payload, post_ingest, summary_markdown, write_step_summary
-from .spike import run_spike, summarize_spike
 
 RUN_DEADLINE_SECONDS = 150
 CAPTURE_DEADLINE_SECONDS = 300
@@ -82,20 +81,10 @@ def main(argv=None):
     capture = commands.add_parser("capture")
     capture.add_argument("--headless", action="store_true")
     capture.add_argument("--out", default="tests/fixtures")
-    spike = commands.add_parser("spike")
-    spike.add_argument("--variant", required=True)
-    spike.add_argument("--headless", action="store_true")
-    spike.add_argument("--out", default="spike-out")
-    spike_summary = commands.add_parser("spike-ozet")
-    spike_summary.add_argument("input_dir")
     args = parser.parse_args(argv)
     if args.command == "run":
         return command_run(args)
-    if args.command == "capture":
-        return command_capture(args)
-    if args.command == "spike":
-        return run_spike(args.variant, args.headless, args.out)
-    return summarize_spike(args.input_dir)
+    return command_capture(args)
 
 
 if __name__ == "__main__":
