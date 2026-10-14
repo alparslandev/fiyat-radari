@@ -10,7 +10,7 @@ describe('payload produced by the Python job', () => {
   test('passes validation with every site and offer intact', () => {
     const parsed = parsePayload(PYTHON_PAYLOAD)
     if (!parsed.ok) throw new Error(`geçersiz alan: ${parsed.field}`)
-    for (const site of ['trendyol', 'hepsiburada', 'amazon'] as const) {
+    for (const site of ['trendyol', 'amazon'] as const) {
       expect(parsed.payload.sites[site].status).toBe('ok')
       expect(parsed.payload.sites[site].offers.length).toBe(pythonPayload.sites[site].offers.length)
     }

@@ -3,7 +3,6 @@ from radar.policy import MIN_SELLER_SCORE, effective_price, lower_info_notes, qu
 
 def test_platform_sellers_qualify_without_a_score():
     assert qualification("trendyol", "Trendyol", None, 105000, True, True) == (True, None)
-    assert qualification("hepsiburada", "Hepsiburada", None, 105000, True, True) == (True, None)
     assert qualification("amazon", "Amazon.com.tr", None, 105000, True, True) == (True, None)
 
 
@@ -15,7 +14,7 @@ def test_amazon_accepts_only_apple_premium_partners_among_third_parties():
 def test_marketplace_sellers_need_a_score_of_at_least_the_floor():
     assert qualification("trendyol", "TekCep", MIN_SELLER_SCORE, 105000, True, True) == (True, None)
     assert qualification("trendyol", "Amanoslar Ev Concept", 0, 105000, True, True) == (False, "dusuk_puan")
-    assert qualification("hepsiburada", "Yeni Satıcı", None, 105000, True, True) == (False, "puansiz_satici")
+    assert qualification("trendyol", "Yeni Satıcı", None, 105000, True, True) == (False, "puansiz_satici")
 
 
 def test_warranty_stock_and_price_band_come_before_the_seller():

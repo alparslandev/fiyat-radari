@@ -11,13 +11,11 @@ const MINUTE_MS = 60_000
 
 const SITE_NAMES: Record<Site, string> = {
   trendyol: 'Trendyol',
-  hepsiburada: 'Hepsiburada',
   amazon: 'Amazon',
 }
 
 const SITE_LOCATIVES: Record<Site, string> = {
   trendyol: "Trendyol'da",
-  hepsiburada: "Hepsiburada'da",
   amazon: "Amazon'da",
 }
 

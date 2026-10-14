@@ -1,4 +1,4 @@
-export const SITES = ['trendyol', 'hepsiburada', 'amazon'] as const
+export const SITES = ['trendyol', 'amazon'] as const
 export type Site = (typeof SITES)[number]
 
 const SITE_STATUSES = ['ok', 'engel', 'urun_degisti', 'hata', 'veri_yok'] as const
@@ -45,7 +45,7 @@ export interface IngestPayload {
 export type PayloadResult = { ok: true; payload: IngestPayload } | { ok: false; field: string }
 
 export function perSite<T>(make: (site: Site) => T): Record<Site, T> {
-  return { trendyol: make('trendyol'), hepsiburada: make('hepsiburada'), amazon: make('amazon') }
+  return { trendyol: make('trendyol'), amazon: make('amazon') }
 }
 
 const UNREPORTED_SITE: SiteReport = {

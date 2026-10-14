@@ -40,8 +40,7 @@ const dealOffer = offer({
   notes: ['Plus ile 100.999 TL'],
   stock_hint: 'Stokta sadece 6 adet kaldı.',
 })
-const amazonOffer = offer({ key: 'amazon:B0FQTEST17:1', site: 'amazon', seller_score: null, effective: 103_869 })
-const dealPayload = payloadWith([dealOffer, amazonOffer], { hepsiburada: 'engel' })
+const dealPayload = payloadWith([dealOffer], { amazon: 'engel' })
 
 let restoreConsole: () => void = () => {}
 
@@ -157,12 +156,12 @@ describe('handleIngest', () => {
     expect(result.deal).toBe(true)
     expect(result.best?.key).toBe(dealOffer.key)
     expect(result.normal).toBe(105_000)
-    expect(result.health).toEqual({ trendyol: 'none', hepsiburada: 'none', amazon: 'none' })
+    expect(result.health).toEqual({ trendyol: 'none', amazon: 'none' })
 
     const mails = callsTo(calls, RESEND_URL)
     expect(mails).toHaveLength(1)
     const mail = bodyOf<ResendBody>(mails[0])
-    expect(mails[0]?.body).toContain('Bu turda veri gelmeyen siteler: Hepsiburada')
+    expect(mails[0]?.body).toContain('Bu turda veri gelmeyen siteler: Amazon')
     expect(mail.subject).toBe('iPhone 17 Pro 256 GB: 101.499 TL, Trendyol, Kozmik Turuncu')
     expect(mail.text.split('\n')[0]).toBe(dealOffer.url)
     expect(mail.text).toContain('1. Trendyol, 101.499 TL (kuponla), Kozmik Turuncu, satıcı Trendyol (9,3)')
@@ -184,14 +183,14 @@ describe('handleIngest', () => {
     expect(state.lastIngestAt).toBe(NOW)
     expect(state.lastObservedAt).toBe(Date.parse(OBSERVED_AT))
     expect(state.lastSites.trendyol?.best?.key).toBe(dealOffer.key)
-    expect(state.lastSites.hepsiburada).toEqual({
+    expect(state.lastSites.amazon).toEqual({
       status: 'engel',
       detail: 'Cloudflare doğrulaması',
       best: null,
       cheapestOther: null,
     })
     expect(state.ingests.at(-1)).toEqual({ at: NOW, latencyMs: 90_000 })
-    expect(state.health.hepsiburada.failures).toBe(1)
+    expect(state.health.amazon.failures).toBe(1)
   })
 
   test('a failing notification channel does not fail the ingest', async () => {

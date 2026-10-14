@@ -8,7 +8,6 @@ REQUIRED_CAPACITY = "256"
 
 PLATFORM_SELLERS = {
     "trendyol": ("trendyol",),
-    "hepsiburada": ("hepsiburada",),
     "amazon": ("amazon.com.tr", "amazon"),
 }
 

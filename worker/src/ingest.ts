@@ -15,7 +15,6 @@ const MINUTE_MS = 60_000
 
 export const SITE_ALERT_AFTER_MS: Record<Site, number> = {
   trendyol: 60 * MINUTE_MS,
-  hepsiburada: 60 * MINUTE_MS,
   amazon: 180 * MINUTE_MS,
 }
 

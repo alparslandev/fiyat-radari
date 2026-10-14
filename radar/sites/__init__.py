@@ -1,3 +1,3 @@
-from . import amazon, hepsiburada, trendyol
+from . import amazon, trendyol
 
-ADAPTERS = {"trendyol": trendyol, "hepsiburada": hepsiburada, "amazon": amazon}
+ADAPTERS = {"trendyol": trendyol, "amazon": amazon}

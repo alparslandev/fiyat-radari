@@ -194,9 +194,9 @@ describe('decide', () => {
       pick([
         offer({ key: 'trendyol:p:1', site: 'trendyol', effective: 104_000, seller_score: null }),
         offer({ key: 'amazon:p:1', site: 'amazon', effective: 104_000, seller_score: 9 }),
-        offer({ key: 'hepsiburada:p:1', site: 'hepsiburada', effective: 104_000, seller_score: 9.5 }),
+        offer({ key: 'trendyol:p:2', site: 'trendyol', effective: 104_000, seller_score: 9.5 }),
       ]),
-    ).toBe('hepsiburada:p:1')
+    ).toBe('trendyol:p:2')
     expect(
       pick([
         offer({ key: 'trendyol:p:1', site: 'trendyol', effective: 104_000, seller_score: null }),
@@ -218,13 +218,13 @@ describe('decide', () => {
     const third = offer({ key: 'trendyol:c:1', site: 'trendyol', effective: 104_200, color: 'Lacivert' })
     const extra = offer({ key: 'trendyol:d:1', site: 'trendyol', effective: 104_900, color: 'Kozmik Turuncu' })
     const decision = step(T0 + 15 * MINUTE, [extra, third, amazonB(104_000), trendyolA(103_000)], {
-      hepsiburada: 'engel',
+      amazon: 'engel',
     })
 
     expect(decision.deal?.best.key).toBe('trendyol:a:1')
     expect(decision.deal?.floor).toBe(104_000)
-    expect(decision.deal?.top.map((item) => item.key)).toEqual(['trendyol:a:1', 'amazon:b:1', 'trendyol:c:1'])
-    expect(decision.deal?.missingSites).toEqual(['hepsiburada'])
+    expect(decision.deal?.top.map((item) => item.key)).toEqual(['trendyol:a:1', 'trendyol:c:1', 'trendyol:d:1'])
+    expect(decision.deal?.missingSites).toEqual(['amazon'])
   })
 
   test('an offer within 500 TL of another live notified deal does not fire', () => {

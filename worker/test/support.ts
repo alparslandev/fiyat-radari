@@ -113,11 +113,10 @@ export function silenceConsole(): () => void {
 
 const OFFER_URLS: Record<Site, string> = {
   trendyol: 'https://www.trendyol.com/apple/iphone-17-pro-256-gb-p-985256847',
-  hepsiburada: 'https://www.hepsiburada.com/apple-iphone-17-pro-256-gb-p-HBC00009',
   amazon: 'https://www.amazon.com.tr/dp/B0FQTEST17',
 }
 
-const SELLERS: Record<Site, string> = { trendyol: 'Trendyol', hepsiburada: 'Hepsiburada', amazon: 'Amazon' }
+const SELLERS: Record<Site, string> = { trendyol: 'Trendyol', amazon: 'Amazon' }
 
 export function offer(overrides: Partial<Offer> = {}): Offer {
   const site = overrides.site ?? 'trendyol'

@@ -41,7 +41,7 @@ const runnerUp = offer({
   basis: 'prime',
 })
 const third = offer({ key: 'trendyol:985256847:970', color: 'Lacivert', effective: 104_250.5, basis: 'sepette' })
-const deal: Deal = { best, normal: 105_000, floor: null, top: [best, runnerUp, third], missingSites: ['hepsiburada'] }
+const deal: Deal = { best, normal: 105_000, floor: null, top: [best, runnerUp, third], missingSites: [] }
 const RUN_URL = 'https://github.com/alparslandev/fiyat-radari/actions/runs/123'
 const higherLow: AllTimeLow = {
   price: 102_000,
@@ -82,13 +82,7 @@ function digestState(): RadarState {
           why_not: 'satıcı puanı 9,0 altında',
         }),
       },
-      hepsiburada: { status: 'engel', detail: 'Cloudflare doğrulaması', best: null, cheapestOther: null },
-      amazon: {
-        status: 'ok',
-        detail: '',
-        best: offer({ key: 'amazon:B0FQTEST17:1', site: 'amazon', color: 'Kozmik Turuncu', effective: 103_869 }),
-        cheapestOther: null,
-      },
+      amazon: { status: 'engel', detail: 'Cloudflare doğrulaması', best: null, cheapestOther: null },
     },
   }
 }
@@ -147,7 +141,9 @@ describe('deal messages', () => {
       'Tüm zamanların en düşüğü: bu teklif (önceki: 102.000 TL, Amazon, Siyah, satıcı Amazon (2 Eki 14:05))',
     )
     expect(notice.text).toContain('Notlar:\n- Plus ile 100.999 TL')
-    expect(lines).toContain('Bu turda veri gelmeyen siteler: Hepsiburada')
+    expect(dealNotice({ ...deal, missingSites: ['amazon'] }, higherLow, RUN_URL).text).toContain(
+      'Bu turda veri gelmeyen siteler: Amazon',
+    )
     expect(lines.at(-1)).toBe(`Çalıştırma: ${RUN_URL}`)
   })
 
@@ -188,8 +184,8 @@ describe('health messages', () => {
     expect(down.text).toContain('Sayfalar: 0/3')
     expect(down.text).toContain('İlk hata: 9 Eki 13:00')
 
-    const recovered = siteRecoveredNotice('hepsiburada', outage, NOW)
-    expect(recovered.subject).toBe('Hepsiburada takibi düzeldi')
+    const recovered = siteRecoveredNotice('amazon', outage, NOW)
+    expect(recovered.subject).toBe('Amazon takibi düzeldi')
     expect(recovered.message).toBe('Kesinti süresi: 45 dakika')
     expect(recovered.text).toContain('Toparlanma: 9 Eki 13:45')
   })
@@ -222,10 +218,9 @@ describe('digest mail', () => {
   test('summarises sites, prices and baseline concisely', () => {
     const mail = digestMail(digestState(), NOW)
     const lines = mail.text.split('\n')
-    expect(mail.subject).toBe('Fiyat Radarı günlük özet: en ucuz 103.869 TL (Amazon, Kozmik Turuncu)')
+    expect(mail.subject).toBe('Fiyat Radarı günlük özet: en ucuz 104.999 TL (Trendyol, Gümüş)')
     expect(lines).toContain('Trendyol: 104.999 TL (Gümüş, Trendyol (9,3))')
-    expect(lines).toContain('Hepsiburada: bot engeli')
-    expect(lines).toContain('Amazon: 103.869 TL (Kozmik Turuncu, Amazon (9,3))')
+    expect(lines).toContain('Amazon: bot engeli')
     expect(lines).toContain('Olağan fiyat: 105.000 TL')
     expect(lines).toContain(
       'En düşük: 101.499 TL, Trendyol, Kozmik Turuncu, satıcı Trendyol (2 Eki 14:05)',
@@ -245,9 +240,9 @@ test('no message ever contains an em dash or an en dash', () => {
   const healthy: HealthState = { failures: 0, since: null, alertedAt: null }
   const notices = [
     dealNotice(deal, higherLow, RUN_URL),
-    dealNotice({ ...deal, missingSites: [] }, null, null),
+    dealNotice({ ...deal, missingSites: ['amazon'] }, null, null),
     siteDownNotice('amazon', report({ status: 'urun_degisti', detail: '' }), outage, NOW, null),
-    siteDownNotice('hepsiburada', report({ status: 'hata', detail: 'zaman aşımı' }), outage, NOW, RUN_URL),
+    siteDownNotice('trendyol', report({ status: 'hata', detail: 'zaman aşımı' }), outage, NOW, RUN_URL),
     siteDownNotice('trendyol', report({ status: 'veri_yok' }), healthy, NOW, null),
     siteRecoveredNotice('amazon', healthy, NOW),
     watchdogStaleNotice(NOW - 3 * HOUR, 11 * 60_000, NOW),
