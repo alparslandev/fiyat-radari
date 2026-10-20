@@ -7,31 +7,10 @@ const REQUEST_TIMEOUT_MS = 10_000
 const DEFAULT_RETRY_DELAY_MS = 1_000
 const MAX_RETRY_DELAY_MS = 5_000
 
-export type PushPriority = 1 | 2 | 3 | 4 | 5
-
-export interface PushAction {
-  label: string
-  url: string
-}
-
 export interface Mail {
   subject: string
   text: string
   idempotencyKey: string
-}
-
-export interface Notice {
-  title: string
-  message: string
-  subject: string
-  text: string
-}
-
-export interface Delivery {
-  priority?: PushPriority
-  idempotencyKey: string
-  click?: string
-  actions?: PushAction[]
 }
 
 export function errorMessage(error: unknown): string {
@@ -107,8 +86,4 @@ export async function sendMail(env: Env, mail: Mail): Promise<boolean> {
     console.error(`[mail] Resend gönderim hatası (${errorMessage(error)}): ${mail.subject}`)
     return false
   }
-}
-
-export async function announce(env: Env, notice: Notice, delivery: Delivery): Promise<void> {
-  await sendMail(env, { subject: notice.subject, text: notice.text, idempotencyKey: delivery.idempotencyKey })
 }

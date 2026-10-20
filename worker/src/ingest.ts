@@ -1,28 +1,14 @@
 import type { Env } from './env'
-import { FAILURES_BEFORE_ALERT, nextHealthState, type AlertRule, type HealthAction, type HealthState } from './health'
-import { dealActions, dealNotice, siteDownNotice, siteRecoveredNotice } from './messages'
-import { announce, errorMessage } from './notify'
-import { parsePayload, perSite, SITES, type IngestPayload, type Offer, type Site } from './payload'
-import { compareOffers, decide, type Decision } from './rule'
-import { parseRadarState, STATE_KEY, type IngestRecord, type RadarState, type SiteSnapshot } from './state'
+import { dealMail } from './messages'
+import { sendMail } from './notify'
+import { parsePayload, type IngestPayload } from './payload'
+import { decide, type Deal } from './rule'
+import { parseRadarState, STATE_KEY, type RadarState } from './state'
 
 export const MAX_BODY_BYTES = 256 * 1024
 
-const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000
 const BEARER = /^Bearer\s+(\S+)\s*$/i
-const MINUTE_MS = 60_000
-
-export const SITE_ALERT_AFTER_MS: Record<Site, number> = {
-  trendyol: 60 * MINUTE_MS,
-  amazon: 180 * MINUTE_MS,
-}
-
-function siteAlertRule(site: Site): AlertRule {
-  return ({ failures, outageMs }) => failures >= FAILURES_BEFORE_ALERT && outageMs >= SITE_ALERT_AFTER_MS[site]
-}
-
-type SiteHealth = Record<Site, { state: HealthState; action: HealthAction }>
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -59,69 +45,11 @@ async function readBody(request: Request): Promise<string | null> {
   return new TextDecoder().decode(bytes)
 }
 
-function cheapest(offers: Offer[]): Offer | null {
-  return offers.length ? [...offers].sort(compareOffers)[0] : null
-}
-
-function siteSnapshot(payload: IngestPayload, site: Site): SiteSnapshot {
-  const report = payload.sites[site]
-  const offers = report.status === 'ok' ? report.offers : []
-  return {
-    status: report.status,
-    detail: report.detail,
-    best: cheapest(offers.filter((offer) => offer.qualifies)),
-    cheapestOther: cheapest(offers.filter((offer) => !offer.qualifies)),
-  }
-}
-
-function withIngestRecord(records: IngestRecord[], payload: IngestPayload, now: number): IngestRecord[] {
-  const latencyMs =
-    payload.dispatched_at === null
-      ? null
-      : Math.max(0, Date.parse(payload.observed_at) - Date.parse(payload.dispatched_at))
-  return [...records.filter((record) => record.at > now - DAY_MS), { at: now, latencyMs }]
-}
-
-async function notifyIngest(
-  env: Env,
-  payload: IngestPayload,
-  previous: RadarState,
-  decision: Decision,
-  health: SiteHealth,
-  now: number,
-): Promise<void> {
-  const deliveries: Promise<void>[] = []
-  const deal = decision.deal
-  if (deal) {
-    deliveries.push(
-      announce(env, dealNotice(deal, previous.allTimeLow, payload.run_url), {
-        priority: 5,
-        click: deal.best.url,
-        actions: dealActions(deal),
-        idempotencyKey: `deal:${deal.best.key}:${deal.best.effective}:${Date.parse(payload.observed_at)}`,
-      }),
-    )
-  }
-  for (const site of SITES) {
-    const { state, action } = health[site]
-    if (action === 'alert') {
-      deliveries.push(
-        announce(env, siteDownNotice(site, payload.sites[site], state, now, payload.run_url), {
-          priority: 4,
-          idempotencyKey: `site-alert:${site}:${state.alertedAt}`,
-        }),
-      )
-    }
-    if (action === 'recover') {
-      deliveries.push(
-        announce(env, siteRecoveredNotice(site, previous.health[site], now), {
-          priority: 3,
-          idempotencyKey: `site-recover:${site}:${previous.health[site].since}`,
-        }),
-      )
-    }
-  }
-  await Promise.all(deliveries)
+function sendDeal(env: Env, deal: Deal, payload: IngestPayload): Promise<boolean> {
+  return sendMail(env, {
+    ...dealMail(deal, payload.run_url),
+    idempotencyKey: `deal:${deal.best.key}:${deal.best.effective}:${Date.parse(payload.observed_at)}`,
+  })
 }
 
 export async function handleIngest(request: Request, env: Env, now: number): Promise<Response> {
@@ -138,37 +66,13 @@ export async function handleIngest(request: Request, env: Env, now: number): Pro
   if (previous.lastObservedAt !== null && observedAt <= previous.lastObservedAt) return json(200, { ignored: 'eski' })
 
   const decision = decide(previous, payload, now)
-  const checkedAt = new Date(now)
-  const health: SiteHealth = perSite((site) => {
-    const report = payload.sites[site]
-    const { state, action } = nextHealthState(
-      previous.health[site],
-      [{ name: site, ok: report.status === 'ok', detail: report.detail }],
-      checkedAt,
-      siteAlertRule(site),
-    )
-    return { state, action }
-  })
+  const mailed = decision.deal ? await sendDeal(env, decision.deal, payload) : false
+  if (decision.deal && !mailed) console.error('[ingest] yeni en düşük fiyat maili gönderilemedi, sonraki turda yeniden denenecek')
   const next: RadarState = {
-    ...decision.state,
-    health: perSite((site) => health[site].state),
-    ingests: withIngestRecord(previous.ingests, payload, now),
-    lastIngestAt: now,
+    allTimeLow: decision.deal && !mailed ? previous.allTimeLow : decision.state.allTimeLow,
     lastObservedAt: observedAt,
-    lastSites: perSite((site) => siteSnapshot(payload, site)),
   }
   await env.RADAR.put(STATE_KEY, JSON.stringify(next))
 
-  try {
-    await notifyIngest(env, payload, previous, decision, health, now)
-  } catch (error) {
-    console.error(`[ingest] bildirim gönderilemedi: ${errorMessage(error)}`)
-  }
-
-  return json(200, {
-    deal: decision.deal !== null,
-    best: decision.best,
-    normal: decision.normal,
-    health: perSite((site) => health[site].action),
-  })
+  return json(200, { deal: decision.deal !== null, mailed, best: decision.best, allTimeLow: next.allTimeLow })
 }

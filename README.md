@@ -1,11 +1,11 @@
 # Fiyat Radarı
 
-Amazon.com.tr ve Trendyol'da iPhone 17 Pro 256 GB fiyatlarını izler. Apple Türkiye garantili en ucuz teklif olağan fiyatın belirgin biçimde altına inince mail gönderir.
+Amazon.com.tr ve Trendyol'da iPhone 17 Pro 256 GB fiyatlarını izler. Satın alınabilir en ucuz teklif şimdiye kadar görülen en düşük fiyatın altına inince mail gönderir; başka hiçbir durumda mail atmaz.
 
 ## Nasıl çalışır
 
 - **GitHub Actions (`radar.yml`)**: görünür kipte gerçek Chrome ile 6 ürün sayfasını açar (2 site × 3 renk), teklifleri çıkarır ve sonucu Worker'a gönderir. Durum tutmaz, repoya yazmaz.
-- **Cloudflare Worker (`worker/`)**: taramayı zamanında tetikler, durumu KV'de tutar, uyarı kuralını uygular, bildirimleri gönderir, bekçilik yapar ve her sabah özet maili atar.
+- **Cloudflare Worker (`worker/`)**: taramayı zamanında tetikler, şimdiye kadarki en düşük fiyatı KV'de tutar ve onun altına inen teklifi mailler.
 - Yedek olarak GitHub'ın kendi zamanlayıcısı saatte iki kez çalışır.
 
 Tarama sıklığı (Türkiye saati): Ekim'de 15 dakika, Kasım'da 5 dakika, 11.11 gecesi (10 Kas 23:00 - 12 Kas 03:00) ve Black Friday haftasında (26 Kas 23:00 - 1 Ara 03:00) 3 dakika. Dönemler `worker/src/cadence.ts` içinde.
@@ -22,10 +22,10 @@ Kurallar `radar/policy.py`, izlenen sayfalar `radar/catalog.py` içinde.
 
 ## Uyarı kuralı
 
-- Olağan fiyat: son 7 günde 15 dakikalık dilimlerdeki en ucuz uygun fiyatların medyanı. İlk 24 saat veri birikir, fırsat uyarısı gelmez.
-- En ucuz uygun teklif olağan fiyatın en az 500 TL altına iner ve hâlâ satışta olan, daha önce bildirilmiş fırsatlardan da en az 500 TL ucuzsa bildirilir.
-- Bildirilen fırsat 1.000 TL pahalanır ya da satıştan kalkarsa biter; sonraki en iyi teklif yeniden bildirilebilir.
-- Bir sitenin hiçbir sayfası Trendyol'da 1 saat, Amazon'da 3 saat boyunca açılamazsa, Worker'a uzun süre veri gelmezse ya da GitHub tetiklenemezse ayrıca haber verilir. Amazon GitHub sunucularına zaman zaman ara sayfa gösterdiği için ona daha uzun süre tanınır.
+- Tek mail türü var: uygun teklifler içinde en ucuzu, şimdiye kadar görülen en düşük fiyatın altına inerse (1 TL bile olsa) mail gelir ve bu fiyat yeni en düşük olur.
+- Aynı fiyat ya da en düşüğe geri dönen fiyat yeniden mail atmaz; yalnız yeni bir dip mail atar.
+- Mail gönderilemezse en düşük fiyat güncellenmez, sonraki tur yeniden dener.
+- Günlük özet, site çalışmıyor, veri gelmiyor ya da GitHub işi başlatılamıyor mailleri yok; bu durumlar yalnız Worker loglarında ve Actions özetinde görünür.
 
 ## Kurulum
 

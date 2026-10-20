@@ -56,9 +56,12 @@ def _decision_line(decision):
         return f"Worker bu sonucu yok saydı ({decision['ignored']})."
     best = decision.get("best")
     if decision.get("deal") and best:
-        return f"FIRSAT bildirildi: {format_tl(best.get('effective'))}, {SITE_NAMES.get(best.get('site'), best.get('site'))}, {best.get('color')}."
-    normal = decision.get("normal")
-    return f"Fırsat yok. Olağan fiyat: {format_tl(normal)}." if normal else "Fırsat yok. Olağan fiyat için veri birikiyor."
+        offer = f"{format_tl(best.get('effective'))}, {SITE_NAMES.get(best.get('site'), best.get('site'))}, {best.get('color')}"
+        if decision.get("mailed"):
+            return f"YENİ EN DÜŞÜK FİYAT bildirildi: {offer}."
+        return f"Yeni en düşük fiyat bulundu ama mail gönderilemedi, sonraki turda yeniden denenecek: {offer}."
+    low = (decision.get("allTimeLow") or {}).get("price")
+    return f"Yeni en düşük fiyat yok. Şimdiye kadarki en düşük: {format_tl(low)}." if low else "Yeni en düşük fiyat yok."
 
 
 def summary_markdown(site_results, decision, note, duration_ms):

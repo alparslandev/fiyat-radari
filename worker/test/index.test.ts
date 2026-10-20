@@ -23,10 +23,11 @@ afterEach(() => {
 
 test('routes POST /ingest and rejects other paths and methods', async () => {
   const env = testEnv()
-  stubFetch(answerEverything)
+  const calls = stubFetch(answerEverything)
   const base = 'https://fiyat-radari.example.workers.dev'
 
   expect((await worker.fetch(new Request(`${base}/`), env)).status).toBe(404)
+  expect((await worker.fetch(new Request(`${base}/test-mail`), env)).status).toBe(404)
   expect((await worker.fetch(new Request(`${base}/ingest`), env)).status).toBe(405)
 
   const ingest = new Request(`${base}/ingest`, {
@@ -35,6 +36,7 @@ test('routes POST /ingest and rejects other paths and methods', async () => {
     body: JSON.stringify(payloadWith([], {}, { observed_at: new Date(Date.now() - 60_000).toISOString() })),
   })
   expect((await worker.fetch(ingest, env)).status).toBe(200)
+  expect(calls).toHaveLength(0)
 })
 
 test('runs the scheduled handler at the scheduled time', async () => {

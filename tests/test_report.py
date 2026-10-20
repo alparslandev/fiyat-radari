@@ -34,10 +34,18 @@ def test_payload_reports_site_status_and_offers():
 
 
 def test_summary_shows_the_cheapest_qualifying_offer_in_turkish():
-    markdown = report.summary_markdown(_results(), {"deal": False, "normal": 104000}, "Kuru çalışma", 41000)
+    markdown = report.summary_markdown(_results(), {"deal": False, "allTimeLow": {"price": 102222.12}}, "Kuru çalışma", 41000)
     assert "| Trendyol | çalışıyor | 105.000 TL | Gümüş | Trendyol |" in markdown
     assert "| Amazon | çalışıyor (Gümüş: amazon_ara_sayfa) | - | - | - |" in markdown
-    assert "Olağan fiyat: 104.000 TL" in markdown
+    assert "Yeni en düşük fiyat yok. Şimdiye kadarki en düşük: 102.222,12 TL." in markdown
+
+
+def test_summary_tells_a_mailed_low_from_one_that_could_not_be_mailed():
+    best = {"effective": 101499, "site": "trendyol", "color": "Kozmik Turuncu"}
+    mailed = report.summary_markdown(_results(), {"deal": True, "mailed": True, "best": best}, "", 41000)
+    failed = report.summary_markdown(_results(), {"deal": True, "mailed": False, "best": best}, "", 41000)
+    assert "YENİ EN DÜŞÜK FİYAT bildirildi: 101.499 TL, Trendyol, Kozmik Turuncu." in mailed
+    assert "mail gönderilemedi, sonraki turda yeniden denenecek" in failed
 
 
 class _Response(io.BytesIO):

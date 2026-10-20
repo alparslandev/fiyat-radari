@@ -1,34 +1,9 @@
-import { parseHealthState, type HealthState } from './health'
-import { perSite, type Offer, type Site, type SiteStatus } from './payload'
-import type { AllTimeLow, NotifiedDeal, RuleState } from './rule'
+import type { AllTimeLow, RuleState } from './rule'
 
 export const STATE_KEY = 'state'
-export const CRON_KEY = 'cron'
-export const DIGEST_KEY_PREFIX = 'digest:'
-
-export interface IngestRecord {
-  at: number
-  latencyMs: number | null
-}
-
-export interface SiteSnapshot {
-  status: SiteStatus
-  detail: string
-  best: Offer | null
-  cheapestOther: Offer | null
-}
 
 export interface RadarState extends RuleState {
-  health: Record<Site, HealthState>
-  ingests: IngestRecord[]
-  lastIngestAt: number | null
   lastObservedAt: number | null
-  lastSites: Partial<Record<Site, SiteSnapshot>>
-}
-
-export interface CronState {
-  dispatch: HealthState
-  watchdog: HealthState
 }
 
 function objectOrEmpty(value: unknown): Record<string, unknown> {
@@ -49,22 +24,24 @@ function numberOrNull(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-export function parseRadarState(raw: string | null): RadarState {
-  const parsed = parseJsonObject(raw)
-  const health = objectOrEmpty(parsed.health)
+function parseAllTimeLow(value: unknown): AllTimeLow | null {
+  const low = objectOrEmpty(value)
+  const price = numberOrNull(low.price)
+  const at = numberOrNull(low.at)
+  if (price === null || at === null) return null
   return {
-    buckets: objectOrEmpty(parsed.buckets) as Record<string, number>,
-    notified: objectOrEmpty(parsed.notified) as Record<string, NotifiedDeal>,
-    allTimeLow: parsed.allTimeLow ? (parsed.allTimeLow as AllTimeLow) : null,
-    health: perSite((site) => parseHealthState(health[site])),
-    ingests: Array.isArray(parsed.ingests) ? (parsed.ingests as IngestRecord[]) : [],
-    lastIngestAt: numberOrNull(parsed.lastIngestAt),
-    lastObservedAt: numberOrNull(parsed.lastObservedAt),
-    lastSites: objectOrEmpty(parsed.lastSites) as RadarState['lastSites'],
+    price,
+    site: typeof low.site === 'string' ? low.site : '',
+    color: typeof low.color === 'string' ? low.color : '',
+    seller: typeof low.seller === 'string' ? low.seller : '',
+    at,
   }
 }
 
-export function parseCronState(raw: string | null): CronState {
+export function parseRadarState(raw: string | null): RadarState {
   const parsed = parseJsonObject(raw)
-  return { dispatch: parseHealthState(parsed.dispatch), watchdog: parseHealthState(parsed.watchdog) }
+  return {
+    allTimeLow: parseAllTimeLow(parsed.allTimeLow),
+    lastObservedAt: numberOrNull(parsed.lastObservedAt),
+  }
 }

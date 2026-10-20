@@ -1,9 +1,6 @@
 export const TURKEY_OFFSET_MS = 3 * 60 * 60 * 1000
 export const DEFAULT_CADENCE_MINUTES = 15
 
-const MINUTE_MS = 60_000
-const DIGEST_MINUTE_OF_DAY = 9 * 60 + 1
-
 export interface CadenceWindow {
   from: string
   to: string
@@ -33,19 +30,7 @@ export function turkeyMinuteOfDay(ms: number): number {
   return local.getUTCHours() * 60 + local.getUTCMinutes()
 }
 
-export function turkeyDateKey(ms: number): string {
-  return inTurkey(ms).toISOString().slice(0, 10)
-}
-
 export function dispatchDue(now: number): boolean {
   const cadence = cadenceMinutes(now)
   return (turkeyMinuteOfDay(now) + cadence - 1) % cadence === 0
-}
-
-export function staleLimitMs(now: number, lastIngestAt: number): number {
-  return (2 * Math.max(cadenceMinutes(now), cadenceMinutes(lastIngestAt)) + 5) * MINUTE_MS
-}
-
-export function digestDue(now: number): boolean {
-  return turkeyMinuteOfDay(now) === DIGEST_MINUTE_OF_DAY
 }

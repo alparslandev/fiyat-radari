@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { cadenceMinutes, digestDue, dispatchDue, staleLimitMs, turkeyDateKey, turkeyMinuteOfDay } from '../src/cadence'
+import { cadenceMinutes, dispatchDue, turkeyMinuteOfDay } from '../src/cadence'
 
 const turkey = (local: string) => Date.parse(`${local}:00+03:00`)
 const MINUTE = 60_000
@@ -63,30 +63,8 @@ describe('dispatchDue', () => {
   })
 })
 
-describe('staleLimitMs', () => {
-  test('is twice the slower cadence plus 5 minutes', () => {
-    expect(staleLimitMs(turkey('2026-10-09T10:00'), turkey('2026-10-09T09:30'))).toBe(35 * MINUTE)
-    expect(staleLimitMs(turkey('2026-11-05T12:00'), turkey('2026-11-05T11:55'))).toBe(15 * MINUTE)
-    expect(staleLimitMs(turkey('2026-11-11T12:00'), turkey('2026-11-11T11:57'))).toBe(11 * MINUTE)
-    expect(staleLimitMs(turkey('2026-11-01T00:10'), turkey('2026-10-31T23:50'))).toBe(35 * MINUTE)
-    expect(staleLimitMs(turkey('2026-12-01T03:10'), turkey('2026-12-01T02:50'))).toBe(35 * MINUTE)
-  })
-})
-
-describe('digestDue', () => {
-  test('is true only at 09:01 Turkey time', () => {
-    expect(digestDue(turkey('2026-10-09T09:01'))).toBe(true)
-    expect(digestDue(turkey('2026-10-09T09:00'))).toBe(false)
-    expect(digestDue(turkey('2026-10-09T09:02'))).toBe(false)
-    expect(digestDue(Date.parse('2026-10-09T09:01:00Z'))).toBe(false)
-    expect(digestDue(Date.parse('2026-10-09T06:01:00Z'))).toBe(true)
-  })
-})
-
 describe('Turkey time helpers', () => {
-  test('format the digest date key and minute of day in Turkey time', () => {
-    expect(turkeyDateKey(Date.parse('2026-10-08T21:30:00Z'))).toBe('2026-10-09')
-    expect(turkeyDateKey(Date.parse('2026-10-08T20:59:00Z'))).toBe('2026-10-08')
+  test('give the minute of day in Turkey time', () => {
     expect(turkeyMinuteOfDay(Date.parse('2026-10-08T21:30:00Z'))).toBe(30)
     expect(turkeyMinuteOfDay(turkey('2026-10-09T09:01'))).toBe(541)
   })

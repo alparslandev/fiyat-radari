@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { handleIngest, MAX_BODY_BYTES } from '../src/ingest'
-import type { IngestPayload, Offer, Site } from '../src/payload'
+import type { IngestPayload, Offer } from '../src/payload'
+import type { AllTimeLow } from '../src/rule'
 import { STATE_KEY, type RadarState } from '../src/state'
 import {
   answerEverything,
@@ -14,21 +15,21 @@ import {
   silenceConsole,
   stubFetch,
   testEnv,
-  warmBuckets,
   type ResendBody,
   type TestEnv,
 } from './support'
 
 interface IngestResponse {
   deal: boolean
+  mailed: boolean
   best: Offer | null
-  normal: number | null
-  health: Record<Site, string>
+  allTimeLow: AllTimeLow | null
 }
 
 const NOW = Date.parse('2026-10-09T10:01:30Z')
 const MINUTE = 60_000
 const OBSERVED_AT = '2026-10-09T10:00:00.000Z'
+const RECORD_AT = Date.parse('2026-10-08T10:49:00Z')
 
 const dealOffer = offer({
   key: 'trendyol:985256847:968',
@@ -57,13 +58,12 @@ function post(env: TestEnv, payload: IngestPayload | string, now: number = NOW):
   return handleIngest(ingestRequest(typeof payload === 'string' ? payload : JSON.stringify(payload)), env, now)
 }
 
-function seedWarmState(env: TestEnv): void {
+function seedLow(env: TestEnv, price: number = 102_222.12): void {
   env.RADAR.seed(STATE_KEY, {
-    buckets: warmBuckets(105_000, NOW),
-    notified: {},
-    allTimeLow: null,
-    lastIngestAt: NOW - 15 * MINUTE,
+    allTimeLow: { price, site: 'hepsiburada', color: 'Kozmik Turuncu', seller: 'MARTEKNOLOJİ', at: RECORD_AT },
     lastObservedAt: NOW - 16 * MINUTE,
+    buckets: { '1': 105_000 },
+    notified: {},
   })
 }
 
@@ -119,22 +119,11 @@ describe('handleIngest', () => {
     expect(env.RADAR.writes).toEqual([])
   })
 
-  test('treats a site missing from the payload as veri_yok', async () => {
-    const env = testEnv()
-    stubFetch(answerEverything)
-    const raw = JSON.parse(JSON.stringify(payloadWith([offer()])))
-    delete raw.sites.amazon
-
-    const response = await post(env, JSON.stringify(raw))
-    expect(response.status).toBe(200)
-    expect(env.RADAR.read<RadarState>(STATE_KEY).lastSites.amazon?.status).toBe('veri_yok')
-  })
-
   test('ignores a payload whose observed_at is not newer than the last one', async () => {
     const env = testEnv()
     const calls = stubFetch(answerEverything)
     const first = await post(env, payloadWith([offer()]))
-    expect(await first.json<IngestResponse>()).toMatchObject({ deal: false })
+    expect(await first.json<IngestResponse>()).toMatchObject({ deal: false, mailed: false })
 
     const same = await post(env, payloadWith([offer()]), NOW + MINUTE)
     const older = await post(env, payloadWith([offer()], {}, { observed_at: '2026-10-09T09:59:00.000Z' }), NOW + MINUTE)
@@ -145,110 +134,80 @@ describe('handleIngest', () => {
     expect(calls).toHaveLength(0)
   })
 
-  test('a deal sends exactly one mail with Turkish text intact', async () => {
+  test('the very first offer only records the low and sends nothing', async () => {
     const env = testEnv()
-    seedWarmState(env)
+    const calls = stubFetch(answerEverything)
+    const result = await (await post(env, payloadWith([offer({ effective: 104_699 })]))).json<IngestResponse>()
+    expect(result).toMatchObject({ deal: false, mailed: false, allTimeLow: { price: 104_699 } })
+    expect(calls).toHaveLength(0)
+  })
+
+  test('a price at or above the all-time low sends nothing and keeps the low', async () => {
+    const env = testEnv()
+    seedLow(env)
+    const calls = stubFetch(answerEverything)
+    await post(env, payloadWith([offer({ effective: 104_699 })]))
+    await post(env, payloadWith([offer({ effective: 102_222.12 })], {}, { observed_at: '2026-10-09T10:15:00.000Z' }), NOW + 15 * MINUTE)
+    expect(calls).toHaveLength(0)
+    expect(env.RADAR.read<RadarState>(STATE_KEY).allTimeLow?.price).toBe(102_222.12)
+  })
+
+  test('a new all-time low sends exactly one mail with Turkish text intact and becomes the bar', async () => {
+    const env = testEnv()
+    seedLow(env)
     const calls = stubFetch(answerEverything)
 
     const response = await post(env, dealPayload)
     expect(response.status).toBe(200)
     const result = await response.json<IngestResponse>()
-    expect(result.deal).toBe(true)
-    expect(result.best?.key).toBe(dealOffer.key)
-    expect(result.normal).toBe(105_000)
-    expect(result.health).toEqual({ trendyol: 'none', amazon: 'none' })
+    expect(result).toMatchObject({ deal: true, mailed: true, best: { key: dealOffer.key } })
 
     const mails = callsTo(calls, RESEND_URL)
     expect(mails).toHaveLength(1)
     const mail = bodyOf<ResendBody>(mails[0])
-    expect(mails[0]?.body).toContain('Bu turda veri gelmeyen siteler: Amazon')
-    expect(mail.subject).toBe('iPhone 17 Pro 256 GB: 101.499 TL, Trendyol, Kozmik Turuncu')
+    expect(mail.subject).toBe('iPhone 17 Pro 256 GB: 101.499 TL, yeni en düşük fiyat (Trendyol, Kozmik Turuncu)')
     expect(mail.text.split('\n')[0]).toBe(dealOffer.url)
-    expect(mail.text).toContain('1. Trendyol, 101.499 TL (kuponla), Kozmik Turuncu, satıcı Trendyol (9,3)')
-    expect(mail.text).toContain('Tüm zamanların en düşüğü: bu teklif (ilk kayıt)')
-    expect(mails[0]?.headers.get('Idempotency-Key')).toBe(
-      `deal:trendyol:985256847:968:101499:${Date.parse(OBSERVED_AT)}`,
-    )
+    expect(mail.text).toContain('Önceki en düşük: 102.222,12 TL, Hepsiburada, Kozmik Turuncu, satıcı MARTEKNOLOJİ (8 Eki 13:49)')
+    expect(mail.text).toContain('Fark: 723,12 TL daha ucuz')
+    expect(mail.text).toContain('Bu turda veri gelmeyen siteler: Amazon')
+    expect(mails[0]?.headers.get('Idempotency-Key')).toBe(`deal:trendyol:985256847:968:101499:${Date.parse(OBSERVED_AT)}`)
 
-    const state = env.RADAR.read<RadarState>(STATE_KEY)
     expect(env.RADAR.writes).toEqual([STATE_KEY])
-    expect(state.notified[dealOffer.key]).toEqual({ site: 'trendyol', price: 101_499, current: 101_499, seenAt: NOW })
-    expect(state.allTimeLow).toEqual({
-      price: 101_499,
-      site: 'trendyol',
-      color: 'Kozmik Turuncu',
-      seller: 'Trendyol',
-      at: NOW,
+    expect(env.RADAR.read<RadarState>(STATE_KEY)).toEqual({
+      allTimeLow: { price: 101_499, site: 'trendyol', color: 'Kozmik Turuncu', seller: 'Trendyol', at: NOW },
+      lastObservedAt: Date.parse(OBSERVED_AT),
     })
-    expect(state.lastIngestAt).toBe(NOW)
-    expect(state.lastObservedAt).toBe(Date.parse(OBSERVED_AT))
-    expect(state.lastSites.trendyol?.best?.key).toBe(dealOffer.key)
-    expect(state.lastSites.amazon).toEqual({
-      status: 'engel',
-      detail: 'Cloudflare doğrulaması',
-      best: null,
-      cheapestOther: null,
-    })
-    expect(state.ingests.at(-1)).toEqual({ at: NOW, latencyMs: 90_000 })
-    expect(state.health.amazon.failures).toBe(1)
+
+    const again = await post(env, payloadWith([dealOffer], {}, { observed_at: '2026-10-09T10:15:00.000Z' }), NOW + 15 * MINUTE)
+    expect((await again.json<IngestResponse>()).deal).toBe(false)
+    expect(callsTo(calls, RESEND_URL)).toHaveLength(1)
   })
 
-  test('a failing notification channel does not fail the ingest', async () => {
-    const thrownEnv = testEnv()
-    seedWarmState(thrownEnv)
-    const thrown = stubFetch(() => {
-      throw new Error('ağ hatası')
-    })
-    const response = await post(thrownEnv, dealPayload)
-    expect(response.status).toBe(200)
-    expect((await response.json<IngestResponse>()).deal).toBe(true)
-    expect(thrown).toHaveLength(1)
-    expect(thrownEnv.RADAR.read<RadarState>(STATE_KEY).notified[dealOffer.key]?.price).toBe(101_499)
-
-    const failingEnv = testEnv()
-    seedWarmState(failingEnv)
+  test('a mail that could not be sent keeps the old low so the next run tries again', async () => {
+    const env = testEnv()
+    seedLow(env)
     stubFetch(() => new Response('hata', { status: 500, headers: { 'Retry-After': '0' } }))
-    const failing = await post(failingEnv, dealPayload)
-    expect(failing.status).toBe(200)
-    expect((await failing.json<IngestResponse>()).deal).toBe(true)
+    const failed = await post(env, dealPayload)
+    expect(failed.status).toBe(200)
+    expect(await failed.json<IngestResponse>()).toMatchObject({ deal: true, mailed: false, allTimeLow: { price: 102_222.12 } })
+
+    const calls = stubFetch(answerEverything)
+    const retried = await post(env, payloadWith([dealOffer], {}, { observed_at: '2026-10-09T10:15:00.000Z' }), NOW + 15 * MINUTE)
+    expect(await retried.json<IngestResponse>()).toMatchObject({ deal: true, mailed: true, allTimeLow: { price: 101_499 } })
+    expect(callsTo(calls, RESEND_URL)).toHaveLength(1)
   })
 
-  test('alerts once a site has failed for an hour and recovers once it works again', async () => {
+  test('a site missing from the payload counts as no data, never as a mail of its own', async () => {
     const env = testEnv()
     const calls = stubFetch(answerEverything)
-    const at = (minutes: number) => NOW + minutes * MINUTE
-    const observed = (minutes: number) => new Date(at(minutes) - 30_000).toISOString()
+    const raw = JSON.parse(JSON.stringify(payloadWith([offer()])))
+    delete raw.sites.amazon
 
-    const actions: string[] = []
-    for (const minutes of [0, 15, 30, 45, 60]) {
-      const failing = payloadWith([], { trendyol: 'engel' }, { observed_at: observed(minutes) })
-      const response = await post(env, failing, at(minutes))
-      actions.push((await response.json<IngestResponse>()).health.trendyol)
+    for (let run = 0; run < 20; run += 1) {
+      const observed = new Date(Date.parse(OBSERVED_AT) + run * 15 * MINUTE).toISOString()
+      const response = await post(env, JSON.stringify({ ...raw, observed_at: observed }), NOW + run * 15 * MINUTE)
+      expect(response.status).toBe(200)
     }
-    expect(actions).toEqual(['none', 'none', 'none', 'none', 'alert'])
-    expect(callsTo(calls, RESEND_URL)).toHaveLength(1)
-    expect(bodyOf<ResendBody>(callsTo(calls, RESEND_URL)[0]).text).toContain(
-      'Trendyol takibi üst üste 5 turdur başarısız.',
-    )
-
-    const recovered = await post(env, payloadWith([], {}, { observed_at: observed(75) }), at(75))
-    expect((await recovered.json<IngestResponse>()).health.trendyol).toBe('recover')
-    expect(callsTo(calls, RESEND_URL)).toHaveLength(2)
-  })
-  test('tolerates Amazon blocks for three hours before alerting', async () => {
-    const env = testEnv()
-    const calls = stubFetch(answerEverything)
-    const at = (minutes: number) => NOW + minutes * MINUTE
-    const observed = (minutes: number) => new Date(at(minutes) - 30_000).toISOString()
-
-    const actions: string[] = []
-    for (let minutes = 0; minutes <= 180; minutes += 15) {
-      const failing = payloadWith([], { amazon: 'engel' }, { observed_at: observed(minutes) })
-      const response = await post(env, failing, at(minutes))
-      actions.push((await response.json<IngestResponse>()).health.amazon)
-    }
-    expect(actions.slice(0, -1).every((action) => action === 'none')).toBe(true)
-    expect(actions.at(-1)).toBe('alert')
-    expect(callsTo(calls, RESEND_URL)).toHaveLength(1)
+    expect(calls).toHaveLength(0)
   })
 })

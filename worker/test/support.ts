@@ -1,7 +1,7 @@
 import { spyOn } from 'bun:test'
 import type { Env, RadarKv } from '../src/env'
 import { perSite, type IngestPayload, type Offer, type Site, type SiteReport, type SiteStatus } from '../src/payload'
-import { BUCKET_MS, MIN_BUCKETS, type RuleState } from '../src/rule'
+import type { RuleState } from '../src/rule'
 
 export const RESEND_URL = 'https://api.resend.com/emails'
 export const GITHUB_DISPATCH_URL =
@@ -166,15 +166,8 @@ export function payloadWith(
   }
 }
 
-export function warmBuckets(price: number, now: number, count: number = MIN_BUCKETS): Record<string, number> {
-  const current = Math.floor(now / BUCKET_MS) * BUCKET_MS
-  const buckets: Record<string, number> = {}
-  for (let index = 1; index <= count; index += 1) buckets[String(current - index * BUCKET_MS)] = price
-  return buckets
-}
-
-export function warmState(price: number, now: number, count: number = MIN_BUCKETS): RuleState {
-  return { buckets: warmBuckets(price, now, count), notified: {}, allTimeLow: null }
+export function lowState(price: number, at: number, site: string = 'trendyol'): RuleState {
+  return { allTimeLow: { price, site, color: 'Gümüş', seller: 'Trendyol', at } }
 }
 
 export function deepFreeze<T>(value: T): T {
