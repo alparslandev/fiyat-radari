@@ -15,16 +15,14 @@
   ],
   "send_email": [
     {
-      "name": "EMAIL",
-      "destination_address": "alp.develioglu@gmail.com"
+      "name": "EMAIL"
     }
   ],
   "vars": {
     "GH_REPO": "alparslandev/fiyat-radari",
     "GH_WORKFLOW": "radar.yml",
     "GH_REF": "main",
-    "MAIL_FROM": "Fiyat Radarı <bildirim@yarisradari.com>",
-    "MAIL_TO": "alp.develioglu@gmail.com"
+    "MAIL_FROM": "Fiyat Radarı <bildirim@yarisradari.com>"
   },
   "observability": {
     "enabled": true

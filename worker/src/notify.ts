@@ -39,22 +39,32 @@ function parseEmailSender(raw: string): EmailAddress | string {
     : raw.trim()
 }
 
-export async function sendMail(env: Env, mail: Mail): Promise<boolean> {
-  if (env.EMAIL && env.MAIL_TO && env.MAIL_FROM) {
-    try {
-      await env.EMAIL.send({
-        from: parseEmailSender(env.MAIL_FROM),
-        to: env.MAIL_TO,
-        subject: mail.subject,
-        text: mail.text,
-      })
-      return true
-    } catch (error) {
-      console.error(`[mail] Cloudflare Email gönderim hatası (${errorMessage(error)}): ${mail.subject}`)
-      return false
-    }
+export function mailRecipients(raw: string | undefined): string[] {
+  return (raw ?? '')
+    .split(',')
+    .map((address) => address.trim())
+    .filter(Boolean)
+}
+
+async function sendThroughBinding(email: SendEmail, from: string, to: string, mail: Mail, position: number): Promise<boolean> {
+  try {
+    await email.send({ from: parseEmailSender(from), to, subject: mail.subject, text: mail.text })
+    return true
+  } catch (error) {
+    console.error(`[mail] Cloudflare Email gönderim hatası, alıcı ${position} (${errorMessage(error)}): ${mail.subject}`)
+    return false
   }
-  if (!env.RESEND_API_KEY || !env.MAIL_TO || !env.MAIL_FROM) {
+}
+
+export async function sendMail(env: Env, mail: Mail): Promise<boolean> {
+  const recipients = mailRecipients(env.MAIL_TO)
+  if (env.EMAIL && recipients.length > 0 && env.MAIL_FROM) {
+    const email = env.EMAIL
+    const from = env.MAIL_FROM
+    const delivered = await Promise.all(recipients.map((to, index) => sendThroughBinding(email, from, to, mail, index + 1)))
+    return delivered.some(Boolean)
+  }
+  if (!env.RESEND_API_KEY || recipients.length === 0 || !env.MAIL_FROM) {
     console.warn(`[mail] RESEND_API_KEY, MAIL_TO veya MAIL_FROM tanımlı değil, e-posta atlandı: ${mail.subject}`)
     return false
   }
@@ -66,7 +76,7 @@ export async function sendMail(env: Env, mail: Mail): Promise<boolean> {
       'User-Agent': USER_AGENT,
       'Idempotency-Key': mail.idempotencyKey,
     },
-    body: JSON.stringify({ from: env.MAIL_FROM, to: [env.MAIL_TO], subject: mail.subject, text: mail.text }),
+    body: JSON.stringify({ from: env.MAIL_FROM, to: recipients, subject: mail.subject, text: mail.text }),
   }
   try {
     const first = await fetch(RESEND_ENDPOINT, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })

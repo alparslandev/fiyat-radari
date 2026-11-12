@@ -41,9 +41,10 @@ Kurallar `radar/policy.py`, izlenen sayfalar `radar/catalog.py` içinde.
    ```sh
    bunx wrangler secret put GH_TOKEN
    bunx wrangler secret put INGEST_TOKEN
+   bunx wrangler secret put MAIL_TO
    bun run deploy
    ```
-   `INGEST_TOKEN` için uzun, rastgele bir değer üret (`openssl rand -hex 32`).
+   `INGEST_TOKEN` için uzun, rastgele bir değer üret (`openssl rand -hex 32`). `MAIL_TO` uyarıların gideceği adresler, virgülle ayrılır; her adrese ayrı mail gider. Repo public olduğu için adresler yapılandırma dosyasında değil secret'ta durur.
 4. **GitHub ayarları** (Settings > Secrets and variables > Actions):
    - Variable `RADAR_INGEST_URL`: `https://fiyat-radari.<hesap>.workers.dev/ingest`
    - Secret `RADAR_INGEST_TOKEN`: Worker'daki `INGEST_TOKEN` ile aynı değer

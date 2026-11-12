@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { retryDelayMs, sendMail } from '../src/notify'
+import { mailRecipients, retryDelayMs, sendMail } from '../src/notify'
 import {
   bodyOf,
   callsTo,
@@ -102,6 +102,50 @@ describe('sendMail', () => {
     } as unknown as SendEmail
     const env = { ...testEnv(), EMAIL: failingEmail }
     expect(await sendMail(env, mail)).toBe(false)
+  })
+})
+
+describe('several recipients', () => {
+  const recipients = 'alp@example.com, yedek@example.com'
+
+  test('reads a comma separated MAIL_TO and ignores blanks', () => {
+    expect(mailRecipients(' alp@example.com ,, yedek@example.com ')).toEqual(['alp@example.com', 'yedek@example.com'])
+    expect(mailRecipients(undefined)).toEqual([])
+  })
+
+  test('sends one Cloudflare mail per recipient', async () => {
+    const sentTo: unknown[] = []
+    const email = {
+      send: async (msg: { to: unknown }) => {
+        sentTo.push(msg.to)
+        return { messageId: 'cf' }
+      },
+    } as unknown as SendEmail
+    expect(await sendMail({ ...testEnv({ MAIL_TO: recipients }), EMAIL: email }, mail)).toBe(true)
+    expect(sentTo).toEqual(['alp@example.com', 'yedek@example.com'])
+  })
+
+  test('counts as delivered when at least one recipient got the mail', async () => {
+    const email = {
+      send: async (msg: { to: string }) => {
+        if (msg.to === 'alp@example.com') throw new Error('reddedildi')
+        return { messageId: 'cf' }
+      },
+    } as unknown as SendEmail
+    expect(await sendMail({ ...testEnv({ MAIL_TO: recipients }), EMAIL: email }, mail)).toBe(true)
+
+    const failing = {
+      send: async () => {
+        throw new Error('reddedildi')
+      },
+    } as unknown as SendEmail
+    expect(await sendMail({ ...testEnv({ MAIL_TO: recipients }), EMAIL: failing }, mail)).toBe(false)
+  })
+
+  test('passes every recipient to Resend', async () => {
+    const calls = stubFetch(() => Response.json({ id: 'email-1' }))
+    expect(await sendMail(testEnv({ MAIL_TO: recipients }), mail)).toBe(true)
+    expect(bodyOf<ResendBody>(callsTo(calls, RESEND_URL)[0])?.to).toEqual(['alp@example.com', 'yedek@example.com'])
   })
 })
 
