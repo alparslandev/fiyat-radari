@@ -2,6 +2,10 @@
 
 Amazon.com.tr ve Trendyol'da iPhone 17 Pro 256 GB fiyatlarını izler. Satın alınabilir en ucuz teklif şimdiye kadar görülen en düşük fiyatın altına inince mail gönderir; başka hiçbir durumda mail atmaz.
 
+## Bu bir ürüne dönüşür mü?
+
+Hayır: linkten fiyat takibi Türkiye'de zaten bedava var; Akakçe ve Cimri fiyat grafiği ile alarm veriyor, neindirimde.com yapıştırılan linkteki indirimin gerçek olup olmadığını söylüyor. Para yolu da dar, çünkü Amazon Türkiye'nin gelir ortaklığı şartları fiyat takibi ya da fiyat uyarısı olan siteyi yasaklıyor ve kullanıcı başına sayfa okuma maliyeti bu türün bilinen gelirinin 2 ile 18 katı. Kaynaklar, fikrin lehine olan bulgular ve bakılmayan açılar [docs/fiyat-takip-sitesi-analiz.md](docs/fiyat-takip-sitesi-analiz.md) içinde (27 Kasım 2026).
+
 ## Nasıl çalışır
 
 - **GitHub Actions (`radar.yml`)**: görünür kipte gerçek Chrome ile 6 ürün sayfasını açar (2 site × 3 renk), teklifleri çıkarır ve sonucu Worker'a gönderir. Durum tutmaz, repoya yazmaz.
